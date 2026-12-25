@@ -41,7 +41,9 @@ export async function load(){
   try{const d=await kv('readonly',x=>x.get('draft'));if(d)draft={...blank(),...d}}catch{}
   refresh();return S;
 }
-export const newId=()=>{let id;do{id=Date.now().toString(36)+[...crypto.getRandomValues(new Uint8Array(3))].map(x=>(x%36).toString(36)).join('')}while(S.books.has(id));return id};
+export const newId=()=>{let id;do{id=Date.now().toString(36)+[...crypto.getRandomValues(new Uint8Array(8))].map(x=>(x%36).toString(36)).join('')}while(S.books.has(id));return id};
+// Many books at once: one redraw and one save instead of hundreds.
+export function putBooks(l){for(const b of l){const c=clone(pub(b));draft.books[c.id]=c;draft.orig[c.id]=clone(base.books.get(c.id))}touch()}
 export function putBook(b){b=clone(pub(b));if(!b.id)b.id=newId();if(!busy&&same(b,base.books.get(b.id)))drop(b.id);else{draft.books[b.id]=b;draft.orig[b.id]=clone(base.books.get(b.id))}touch();return b}
 const drop=id=>{delete draft.books[id];delete draft.orig[id]};
 export function removeBook(id){if(busy||base.books.has(id))draft.books[id]=null;else drop(id);touch()}

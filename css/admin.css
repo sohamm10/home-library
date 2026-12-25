@@ -97,3 +97,8 @@ div.ad-t{cursor:auto}
 .sheet-b>p{margin:0 0 16px}.ad-edit .ad-foot{margin-inline:-1rem;padding:12px 1rem;bottom:0}.ad-edit .sheet-b{padding-bottom:0}
 @media(min-width:720px){.sheet.small{width:min(27rem,92vw)}}
 .admin [hidden]{display:none!important}
+
+.ad-xl{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0}.ad-main:has(.ad-bar:not([hidden])) .ad-xl{top:62px}
+.ad-seg{overflow-x:auto}.ad-seg button{white-space:nowrap;flex:1 0 auto}
+@media(max-width:420px){.ad-seg button{padding:0 .5rem;font-size:.95rem}}
+.ad-main .ad-acts+div>.fld{margin:14px 0}.ad-xl+.ad-note:empty{display:none}

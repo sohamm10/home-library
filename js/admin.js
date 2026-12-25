@@ -170,7 +170,7 @@ function hit(r){
 }
 function vAdd(){
   const body=h('div'),seg=h('div',{class:'seg ad-seg',role:'group','aria-label':'How to add'});
-  const M=[['scan','Scan',aScan],['search','Search',aSearch],['photo','Photo',aPhoto],['hand','By hand',aHand]];
+  const M=[['scan','Scan',aScan],['search','Search',aSearch],['photo','Photo',aPhoto],['excel','Excel',aExcel],['hand','By hand',aHand]];
   const draw=()=>{if(leave){leave();leave=null}seg.replaceChildren(...M.map(([k,l])=>h('button',{type:'button','aria-pressed':String(D.mode===k),text:l,onclick:()=>{D.mode=k;draw()}})));body.replaceChildren(M.find(m=>m[0]===D.mode)[2]())};draw();
   return page('Add books','Everything you add here is public once you publish.',seg,body,h('details',{class:'ad-card'},h('summary',{text:'Put new books in the same place'}),h('p',{text:'Useful when you work through one shelf at a time.'}),h('div',{class:'row'},fld('Shelf',sel([['','Leave empty'],...vals('shelf').map(x=>[x,x])],D.shelf,v=>D.shelf=v)),fld('Category',sel([['','Use the one found'],...vals('category').map(x=>[x,x])],D.category,v=>D.category=v)))));
 }
@@ -220,6 +220,55 @@ function aPhoto(){
   }
   return h('div',{},h('p',{class:'ad-note',text:'Photograph the front cover, or the back if it has a barcode. The photo stays on this device while it is read.'}),h('div',{class:'ad-acts'},pick('Take photo',true,use),pick('Choose picture',false,use)),h('fieldset',{class:'ad-acts ad-lines'},h('legend',{class:'vh',text:'Languages on the cover'}),[['ben','Bengali'],['eng','English'],['hin','Hindi']].map(([k,l])=>h('label',{class:'chk'},h('input',{type:'checkbox',checked:langs.has(k),onchange:e=>{e.target.checked?langs.add(k):langs.delete(k);if(!langs.size)langs.add('eng')}}),h('span',{text:l})))),out);
 }
+/* ---------- add from Excel ---------- */
+let pending=null;
+const HEADS={title:'Title',alt:'Other title',subtitle:'Subtitle',authors:'Authors',translator:'Translator',editor:'Editor',language:'Language',category:'Category',tags:'Tags',publisher:'Publisher',year:'Year',edition:'Edition',pages:'Pages',isbn:'ISBN',series:'Series',seriesNo:'Number in series',format:'Format',shelf:'Shelf',condition:'Condition',read:'Reading',rating:'Rating',fav:'Favourite',copies:'Copies',cover:'Cover link',color:'Spine colour',description:'About the book',added:'Date added'};
+const headKey=x=>{const t=norm(x),k=Object.keys(HEADS).find(c=>norm(c)===t||norm(HEADS[c])===t);return k||Object.entries(GR).find(([a])=>norm(a)===t)?.[1]||''};
+function mapHeads(raw){const H=raw.map(headKey),a=raw.findIndex(x=>/^isbn[\s-]?13$/i.test(x));return H.map((k,i)=>k==='isbn'&&a>=0&&i!==a?'':k==='more'||H.indexOf(k)===i?k:'')}
+function aExcel(){
+  const out=h('div'),wait=ms=>new Promise(r=>setTimeout(r,ms));let run=0;leave=()=>{run++};
+  async function use(f){
+    run++;out.replaceChildren(h('p',{class:'ad-note',role:'status',text:'Reading '+f.name+'…'}));
+    try{const T=await(await import('./sheet.js')).readTable(f);
+      // Start on the sheet that looks most like a book list.
+      const at=T.map(t=>Math.max(...t.rows.slice(0,10).map(r=>mapHeads(r).filter(Boolean).length)));show(T,at.indexOf(Math.max(...at)))}
+    catch(e){console.warn(e);out.replaceChildren(h('p',{class:'ad-err',role:'alert',text:say(e)}))}
+  }
+  function show(T,n){
+    const rows=T[n].rows,score=r=>{const m=mapHeads(r);return m.includes('title')||m.includes('isbn')?m.filter(Boolean).length:0};
+    let hi=0;rows.slice(0,10).forEach((r,i)=>{if(score(r)>score(rows[hi]))hi=i});
+    const raw=rows[hi],wide=Math.max(...rows.map(r=>r.length)),H=mapHeads(Array.from({length:wide},(_,i)=>raw[i]||'')),box=h('div');
+    const map=h('details',{class:'ad-card',open:!score(raw)},h('summary',{text:'Check which column is which'}),h('div',{class:'row'},Array.from({length:wide},(_,i)=>i).filter(i=>rows.some(r=>r[i])).map(i=>fld(raw[i]||'Column '+(i+1),sel([['','Leave out'],...COLS.map(k=>[k,HEADS[k]])],H[i]==='more'?'':H[i],v=>{H.forEach((k,j)=>{if(v&&k===v)H[j]=''});H[i]=v;map.querySelectorAll('select').forEach(s=>{if(s!==document.activeElement&&s.value===v)s.value=''});draw()}),'First entry: '+((rows[hi+1]||[])[i]||'empty').slice(0,60)))));
+    out.replaceChildren(T.length>1?fld('Sheet',sel(T.map((t,i)=>[String(i),t.name]),String(n),v=>show(T,+v))):'',map,box);draw();
+    function draw(){
+      const my=++run;if(!H.includes('title')&&!H.includes('isbn'))return box.replaceChildren(h('p',{class:'ad-note',text:'Choose the column that holds the title or the ISBN.'}));
+      const ids=new Set,keys=new Map,L=[],note=b=>{if(b.isbn)ids.add(isbn(b.isbn)||b.isbn);if(b.title)keys.set(key(b),!!b.isbn&&keys.get(key(b))!==false)};let empty=0;books().forEach(note);
+      rows.slice(hi+1).forEach((r,i)=>{const b=fromRow(H,r),given=H.includes('isbn')&&(r[H.indexOf('isbn')]||'').trim();if(!b.title&&!b.isbn){empty++;return}
+        if(D.category&&!b.category)b.category=D.category;if(D.shelf&&!b.shelf)b.shelf=D.shelf;
+        const k=b.title?key(b):'',have=(!!b.isbn&&ids.has(b.isbn))||(!!k&&keys.has(k)&&(!b.isbn||!keys.get(k)));note(b);
+        L.push({b,on:!have,have,wrong:!!given&&!b.isbn,n:hi+2+i})});
+      const list=h('ul',{class:'ad-list long'}),sum=h('p',{class:'ad-count'}),acts=h('div',{class:'ad-acts ad-xl'}),st=h('p',{class:'ad-note',role:'status'}),more=h('div');let shown=0;
+      const ready=()=>L.filter(x=>x.on&&x.b.title),need=()=>L.filter(x=>x.on&&x.b.isbn&&(!x.b.title||!x.b.cover||!x.b.authors));
+      const row=x=>{const li=h('li',{},h('label',{class:'ad-pick'},h('input',{type:'checkbox',checked:x.on,'aria-label':'Add '+(x.b.title||x.b.isbn),onchange:e=>{x.on=e.target.checked;head()}})),cover({...x.b,title:x.b.title||'?'}),h('button',{type:'button',class:'ad-t',onclick:()=>editRow(x)},h('b',{text:x.b.title||'ISBN '+x.b.isbn}),h('small',{text:meta(x.b)||'Only the ISBN is given'}),x.have?h('small',{class:'ad-tag',text:'Already in your library or repeated'}):'',!x.b.title?h('small',{class:'ad-tag',text:'Needs a title. Use "Find missing details".'}):'',x.wrong?h('small',{class:'ad-tag',text:'The ISBN has a wrong digit and is left out'}):''));x.li?.replaceWith(li);x.li=li;return li};
+      const next=()=>{list.append(...L.slice(shown,shown+60).map(row));shown+=60;more.replaceChildren(shown<L.length?btn('Show more',next):'')};
+      const editRow=x=>{const i=h('input',{type:'text',value:x.b.title||'',required:true}),a=h('input',{type:'text',value:(x.b.authors||[]).join('; ')}),d=sheet('Row '+x.n,h('form',{class:'ad-form',onsubmit:e=>{e.preventDefault();x.b=clean({...x.b,title:i.value.trim(),authors:a.value.split(';').map(s=>s.trim()).filter(Boolean)});if(x.b.title)x.on=true;d.close();row(x);head()}},fld('Title',i),fld('Authors',a,'Separate several names with ;'),h('div',{class:'ad-acts'},h('button',{type:'submit',class:'btn pri',text:'Save'}))),{cls:'small'})};
+      let busyNow=false;
+      const head=()=>{const r=ready().length,h1=L.filter(x=>x.have).length,m=need().length;
+        sum.textContent=[L.length+(L.length===1?' book found':' books found'),h1&&h1+' already here or repeated',empty&&empty+(empty===1?' row':' rows')+' without a title or ISBN skipped'].filter(Boolean).join(', ')+'.';
+        const add=btn(r===1?'Add 1 book':`Add ${r} books`,()=>{run++;const go1=ready();store.putBooks(go1.map(x=>x.b));out.replaceChildren(h('div',{class:'empty'},h('h2',{text:go1.length+(go1.length===1?' book added':' books added')}),h('p',{text:'Look through them, then tap Publish.'}),btn('See the books',()=>go('books'),'pri')));toast('Added. Publish to make them public.')},'pri','plus');add.disabled=!r||busyNow;
+        acts.replaceChildren(add,busyNow?btn('Stop',()=>{run++;busyNow=false;st.textContent='Stopped. What was found is kept.';head()}):m?btn(`Find missing details (${m})`,fetchAll,'','search'):'')};
+      async function fetchAll(){
+        const me=++run,Q=need();busyNow=true;head();const{byISBN}=await lookup();let done=0,got=0;
+        for(const x of Q){if(me!==run)return;st.textContent=`Looking up ${++done} of ${Q.length}…`;
+          try{const{result:r}=await byISBN(x.b.isbn,{googleKey:getKey()});if(me!==run)return;if(r){got++;const f=clean({title:r.title,subtitle:r.subtitle,authors:r.authors,publisher:r.publisher,year:r.year,pages:r.pages,language:r.language,category:r.category,description:r.description,cover:safeImg(r.cover)});x.b={...f,...x.b};if(x.li)row(x)}}catch(e){console.warn(e)}
+          await wait(700)} // be gentle with the free catalogues
+        busyNow=false;st.textContent=`Details found for ${got} of ${Q.length}.`;head()}
+      if(!L.length)return box.replaceChildren(h('p',{class:'ad-err',role:'alert',text:'No books in this sheet yet. Fill in at least a title or an ISBN on each row.'}));box.replaceChildren(sum,acts,st,list,more);next();head();
+    }
+  }
+  if(pending){const f=pending;pending=null;queueMicrotask(()=>use(f))}
+  return h('div',{},h('p',{class:'ad-note',text:'One book per row. Only a title or an ISBN is needed; the rest can stay empty. You check the list before anything is added.'}),h('div',{class:'ad-acts'},filePick('Choose Excel file',use,'pri','plus'),h('a',{class:'btn',href:'helper/home-library-template.xlsx',download:'home-library-template.xlsx',text:'Download template'})),out);
+}
 function aHand(){return h('div',{class:'ad-card'},h('p',{text:'For old, rare or gifted books that no catalogue knows. Only the title is needed.'}),btn('Open a blank entry',()=>edit(toBook({}),{isNew:true}),'pri','edit'))}
 
 /* ---------- loans ---------- */
@@ -255,7 +304,7 @@ function vSettings(){
   return page('Settings','Your catalogue, including shelves and descriptions, is public. Loans, prices and private notes are not.',
     samples.length?h('div',{class:'ad-card'},h('h2',{text:'Sample books'}),h('p',{text:`${samples.length} classics are here to show how the shelves look. Editing one makes it yours.`}),btn('Remove sample books',async()=>{if(await ask('Remove the sample books?','Your own books stay.','Remove',true)){samples.forEach(b=>store.removeBook(b.id));redraw();toast('Sample books removed')}},'dan','trash')):'',
     names('category','categories','Categories'),names('shelf','shelves','Shelves'),
-    h('div',{class:'ad-card'},h('h2',{text:'Copies and imports'}),h('p',{text:'Save a copy now and then. A file from Goodreads or an earlier copy can be brought in; books you already have are skipped.'}),h('div',{class:'ad-acts'},btn('Save full copy',()=>saveAs('home-library.json',JSON.stringify({version:1,settings:S.settings,books:books()},null,1),'application/json')),btn('Save as spreadsheet (CSV)',()=>saveAs('home-library.csv','\ufeff'+toCSV(),'text/csv')),filePick('Bring in a file',importFile))),
+    h('div',{class:'ad-card'},h('h2',{text:'Copies and imports'}),h('p',{text:'Save a copy now and then. An Excel sheet, a Goodreads export or an earlier copy can be brought in; books you already have are skipped.'}),h('div',{class:'ad-acts'},btn('Save full copy',()=>saveAs('home-library.json',JSON.stringify({version:1,settings:S.settings,books:books()},null,1),'application/json')),btn('Save as spreadsheet (CSV)',()=>saveAs('home-library.csv','\ufeff'+toCSV(),'text/csv')),filePick('Bring in a file',importFile))),
     h('div',{class:'ad-card'},h('h2',{text:'Earlier versions'}),h('p',{text:'Every publish is kept on GitHub, so you can go back to any of them.'}),btn('Show versions',e=>busy(e.currentTarget,versions))),
     keyCard(),privCard(),
     h('div',{class:'ad-card'},h('h2',{text:'This device'}),h('p',{text:S.who?.login?'Signed in as '+S.who.login+'.':'You are signed in.'}),h('div',{class:'ad-acts'},btn('Sign out',async()=>{if(store.hasUnsavedPrivate()&&!await ask('Sign out now?','Private details you have not published will be lost.','Sign out',true))return;gh.clearToken();location.reload()}),gh.hasVault()?btn('Forget this device',async()=>{if(await ask('Forget this device?','You will need your GitHub sign-in next time.','Forget',true)){gh.forgetVault();gh.clearToken();location.reload()}},'dan'):btn('Remember this device',()=>{const p=h('input',{type:'password',minlength:'8',required:true,autocomplete:'new-password'}),d=sheet('Remember this device',h('form',{class:'ad-form',onsubmit:e=>{e.preventDefault();busy($('button',e.target),async()=>{await gh.rememberToken(p.value);d.close();redraw();toast('This device will remember you')})}},fld('Choose a passphrase',p,'At least 8 characters.'),h('div',{class:'ad-acts'},h('button',{type:'submit',class:'btn pri',text:'Remember'}))),{cls:'small'})}))));
@@ -285,28 +334,25 @@ async function versions(){
 function saveAs(name,text,type){const u=URL.createObjectURL(new Blob([text],{type})),a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
 const COLS=['title','alt','subtitle','authors','translator','editor','language','category','tags','publisher','year','edition','pages','isbn','series','seriesNo','format','shelf','condition','read','rating','fav','copies','cover','color','description','added'];
 function toCSV(){const c=v=>{let s=Array.isArray(v)?v.join('; '):v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};return[COLS.join(','),...books().map(b=>COLS.map(k=>c(b[k])).join(','))].join('\r\n')}
-export function parseCSV(t){const R=[];let r=[],s='',q=false;t=t.replace(/^\ufeff/,'');for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){s+='"';i++}else q=false}else s+=c}else if(c==='"')q=true;else if(c===','){r.push(s);s=''}else if(c==='\n'){r.push(s);R.push(r);r=[];s=''}else if(c!=='\r')s+=c}if(s||r.length){r.push(s);R.push(r)}return R.filter(x=>x.some(Boolean))}
-const GR={'author':'authors','additional authors':'more','isbn13':'isbn','my rating':'rating','number of pages':'pages','year published':'year','exclusive shelf':'read','date added':'added','binding':'format','owned copies':'copies','original title':'alt','name':'title','writer':'authors','genre':'category'};
+const GR={'author':'authors','additional authors':'more','isbn13':'isbn','my rating':'rating','number of pages':'pages','year published':'year','exclusive shelf':'read','date added':'added','binding':'format','owned copies':'copies','original title':'alt','name':'title','writer':'authors','genre':'category','book':'title','book name':'title','book title':'title','name of book':'title','name of the book':'title','authors':'authors','author name':'authors','author(s)':'authors','writer name':'authors','other title':'alt','english title':'alt','subject':'category','type':'category','isbn number':'isbn','isbn no':'isbn','isbn-13':'isbn','isbn 13':'isbn','isbn10':'isbn','isbn-10':'isbn','published':'year','publication year':'year','publishing year':'year','no of pages':'pages','total pages':'pages','page':'pages','location':'shelf','almirah':'shelf','rack':'shelf','bookshelf':'shelf','quantity':'copies','qty':'copies','number of copies':'copies','reading':'read','reading status':'read','status':'read','favourite':'fav','favorite':'fav','about the book':'description','summary':'description','number in series':'seriesNo','series no':'seriesNo','volume':'seriesNo','date added':'added','cover link':'cover','বই':'title','বইয়ের নাম':'title','নাম':'title','শিরোনাম':'title','লেখক':'authors','লেখকের নাম':'authors','অনুবাদক':'translator','সম্পাদক':'editor','ভাষা':'language','বিষয়':'category','ধরন':'category','প্রকাশক':'publisher','প্রকাশনী':'publisher','সাল':'year','প্রকাশকাল':'year','সংস্করণ':'edition','পৃষ্ঠা':'pages','পৃষ্ঠা সংখ্যা':'pages','তাক':'shelf','আলমারি':'shelf','কপি':'copies','সিরিজ':'series'};
+// Excel drops the zeros at the front of old 10-digit numbers, so put them back before checking.
+const anISBN=x=>{const t=digits(x||'').replace(/\.0$/,'');return isbn(t)||(/^\d{7,9}[\dXx]?$/.test(t)&&t.length<10?isbn(t.padStart(10,'0')):'')};
 function fromRow(H,r){
   const o={};H.forEach((k,i)=>{let v=(r[i]||'').trim().replace(/^'(?=[=+\-@])/,'');if(v&&!o[k])o[k]=v});const b={id:store.newId()};
   for(const k of COLS)if(o[k])b[k]=String(o[k]).slice(0,k==='description'?5000:400);
   const many=s=>String(s||'').split(/[;|]/).map(x=>x.trim()).filter(Boolean);b.authors=[...many(o.authors),...String(o.more||'').split(',').map(x=>x.trim()).filter(Boolean)];b.tags=many(o.tags);
   for(const k of['year','pages','copies','rating'])b[k]=parseInt(digits(b[k]||''),10)||'';b.rating=Math.max(0,Math.min(5,b.rating||0));
-  b.isbn=isbn(o.isbn||'');b.fav=/^(true|yes|1)$/i.test(o.fav||'');b.read=(o.read==='to-read'?'unread':o.read==='currently-reading'?'reading':'')||(READ.some(x=>x[0]===o.read)?o.read:'');
-  const d=(o.added||'').replace(/\//g,'-');b.added=/^\d{4}-\d\d-\d\d$/.test(d)?d:today();b.cover=/^https:/.test(b.cover||'')?safeImg(b.cover):'';if(!/^#[0-9a-f]{6}$/i.test(b.color||''))delete b.color;b.language=b.language||guessLang(b.title);return clean(b);
+  b.isbn=anISBN(o.isbn);const lc=norm(b.language||'');b.language=Object.keys(LANGS).find(k=>k.toLowerCase()===lc||norm(LANGS[k])===lc)||({bangla:'Bengali',bn:'Bengali',ben:'Bengali',en:'English',eng:'English',hi:'Hindi',hin:'Hindi',oriya:'Odia'})[lc]||b.language||'';b.fav=/^(true|yes|1|হ্যাঁ)$/i.test(o.fav||'');const rd=norm(o.read||'');b.read=/^(to read|unread|not read|not read yet|no)$/.test(rd)?'unread':/^(currently reading|reading|reading now)$/.test(rd)?'reading':/^(read|finished|done|yes)$/.test(rd)?'read':'';
+  let d=(o.added||'').replace(/\//g,'-');if(/^\d{5}(\.\d+)?$/.test(d))d=new Date((+d-25569)*864e5).toISOString().slice(0,10);b.added=/^\d{4}-\d\d-\d\d$/.test(d)?d:today();b.cover=/^https:/.test(b.cover||'')?safeImg(b.cover):'';if(!/^#[0-9a-f]{6}$/i.test(b.color||''))delete b.color;b.language=b.language||guessLang(b.title);return clean(b);
 }
-function filePick(label,on){const i=h('input',{type:'file',accept:'.csv,.json,text/csv,application/json',class:'vh',onchange:()=>{const f=i.files[0];i.value='';if(f)busy(b,()=>on(f))}}),b=btn(label,()=>i.click());i.tabIndex=-1;i.setAttribute('aria-hidden','true');return h('span',{},i,b)}
+function filePick(label,on,cls='',ic){const i=h('input',{type:'file',accept:'.xlsx,.csv,.json',class:'vh',onchange:()=>{const f=i.files[0];i.value='';if(f)busy(b,()=>on(f))}}),b=btn(label,()=>i.click(),cls,ic);i.tabIndex=-1;i.setAttribute('aria-hidden','true');return h('span',{},i,b)}
 async function importFile(f){
-  if(f.size>2e7)return toast('That file is too large.');const t=await f.text();let list;
+  if(f.size>2e7)return toast('That file is too large.');if(!/\.json$/i.test(f.name)){pending=f;D.mode='excel';return go('add')}const t=await f.text();let list=[];
   if(/^\s*[\[{]/.test(t)){let j;try{j=JSON.parse(t)}catch{return toast('That file is damaged or not a library copy.')}const a=Array.isArray(j)?j:j.books;if(!Array.isArray(a))return toast('No books found in that file.');list=a.filter(x=>x&&typeof x==='object').map(x=>fromRow(COLS,COLS.map(k=>Array.isArray(x[k])?x[k].join('; '):String(x[k]??''))))}
-  else{const R=parseCSV(t),raw=(R.shift()||[]).map(x=>x.trim()),H=raw.map(x=>COLS.find(c=>c.toLowerCase()===x.toLowerCase())||GR[x.toLowerCase()]||x.toLowerCase());
-    // Goodreads lists the older ISBN before ISBN13; prefer the longer one.
-    const a=raw.findIndex(x=>/^isbn13$/i.test(x));if(a>=0)H.forEach((k,i)=>{if(k==='isbn'&&i!==a&&R.some(r=>isbn(r[a]||'')))H[i]='isbn10'});
-    if(!H.includes('title'))return toast('That file needs a column called Title.');list=R.map(r=>fromRow(H,r))}
   const ids=new Set(books().flatMap(b=>[isbn(b.isbn||''),key(b)])),fresh=[];for(const b of list){if(!b.title||(b.isbn&&ids.has(b.isbn))||(!b.isbn&&ids.has(key(b))))continue;ids.add(b.isbn||'').add(key(b));fresh.push(b)}
   ids.delete('');const skip=list.length-fresh.length;if(!fresh.length)return toast('Every book in that file is already here.');
   if(!await ask(`Bring in ${fresh.length} ${fresh.length===1?'book':'books'}?`,(skip?`${skip} already here or without a title will be skipped. `:'')+'You can look through them before publishing.','Bring in'))return;
-  fresh.forEach(b=>store.putBook(b));redraw();toast(fresh.length+(fresh.length===1?' book':' books')+' brought in');
+  store.putBooks(fresh);redraw();toast(fresh.length+(fresh.length===1?' book':' books')+' brought in');
 }
 
 /* ---------- start ---------- */

@@ -1,5 +1,5 @@
 // Offline copy. VERSION is stamped when the site code changes.
-const VERSION='2d772481a2',C='homelib-'+VERSION,R='homelib-files';
+const VERSION='e275cf959b',C='homelib-'+VERSION,R='homelib-files';
 const CORE=['./','css/themes.css','css/base.css','css/fonts.css','js/boot.js','js/core.js','js/look.js','js/themes.js','js/app.js','icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('homelib-')&&x!==C&&x!==R).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
