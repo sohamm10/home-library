@@ -1,8 +1,9 @@
 // The librarian's desk: everything that needs a GitHub sign-in.
-import{h,$,$$,icon,norm,digits,isbn,cover,setCoverMap,safeImg,LANGS,guessLang,toast,sheet}from'./core.js';
+import{h,$,$$,icon,norm,digits,isbn,cover,setCoverMap,safeImg,LANGS,guessLang,toast,sheet as rawSheet}from'./core.js';
 import{lookPanel,sel}from'./look.js';
 import*as gh from'./gh.js';
 import*as store from'./store.js';
+const sheet=(t,b,o)=>rawSheet(t,h('div',{class:'sheet-b'},b),o);
 const S=store.S,app=$('#app'),HL=window.HL;
 if(window.top!==window.self){document.documentElement.replaceChildren();throw new Error('This page cannot be shown inside another site.')}
 setCoverMap(p=>store.coverURL(p));
@@ -45,7 +46,11 @@ function login(msg){
 /* ---------- shell ---------- */
 let bar,main,view='books',leave=null;
 const NAV=[['books','Books','shelf'],['add','Add','plus'],['loans','Loans','lend'],['look','Look','brush'],['settings','Settings','gear']];
+let held=false,taken=false;
+// Drafts are shared by every tab, so only one desk may be open at a time.
+function claim(steal){return new Promise(ok=>{if(!navigator.locks)return ok(true);navigator.locks.request('homelib-desk',steal?{steal:true}:{ifAvailable:true},l=>{if(!l)return ok(false);held=true;ok(true);return new Promise(()=>{})}).catch(()=>{if(!held)return ok(false);taken=true;store.freeze();app.replaceChildren(h('main',{class:'ad-login'},h('h1',{text:'The desk moved to another tab'}),h('p',{text:'Carry on there, or open it here again.'}),btn('Open it here',()=>location.reload(),'pri')))})})}
 async function open(){
+  if(!held&&!await claim(false)){app.replaceChildren(h('main',{class:'ad-login'},h('h1',{text:'The desk is open in another tab'}),h('p',{text:'Using two at once could mix up your changes.'}),btn('Use it here instead',async()=>{if(await claim(true))open()},'pri')));return}
   await store.load();HL.apply(S.settings.look||HL.defaults);
   bar=h('div',{class:'ad-bar',role:'status',hidden:true});main=h('div',{});
   app.replaceChildren(h('div',{class:'ad-shell'},h('nav',{class:'ad-nav','aria-label':'Desk'},h('p',{class:'ad-brand',text:S.settings.name||'Home Library'}),NAV.map(([id,l,i])=>h('button',{type:'button',data:{v:id},onclick:()=>go(id)},icon(i),l)),h('a',{class:'ad-view',href:'./'},icon('left'),'View library')),h('main',{class:'ad-main'},bar,main)));
@@ -59,8 +64,8 @@ function drawBar(){
   bar.replaceChildren(h('span',{text:n===1?'1 change not published':n+' changes not published'}),btn('Discard',async()=>{if(await ask('Discard your changes?','Everything since the last publish will be lost.','Discard',true)){await store.discard();HL.apply(S.settings.look||HL.defaults);redraw();toast('Changes discarded')}}),
     btn('Publish',e=>{const b=e.currentTarget;busy(b,async()=>{b.textContent='Publishing…';try{await store.publish();toast('Published. The library updates in a minute or two.')}finally{drawBar()}})},'pri','up'));
 }
-store.on(()=>drawBar());
-addEventListener('beforeunload',e=>{if(store.hasUnsavedPrivate()){e.preventDefault();e.returnValue=''}});
+store.on(()=>drawBar());let warned=false;store.on(()=>{if(S.saveFailed&&!warned){warned=true;toast('This browser is not keeping drafts. Publish before you close the page.')}});
+addEventListener('beforeunload',e=>{if(!taken&&(store.hasUnsavedPrivate()||(S.saveFailed&&S.dirtyCount))){e.preventDefault();e.returnValue=''}});
 
 /* ---------- books ---------- */
 const F={q:'',language:'',category:'',shelf:'',read:'',sort:'added'},picked=new Set();
@@ -84,7 +89,7 @@ function vBooks(){
   function drawBulk(){
     bulk.hidden=!picked.size;if(!picked.size)return bulk.replaceChildren();
     const opts=(k,l)=>[['','Change '+l],['-','Clear '+l],...vals(k).map(x=>[x,x])];
-    const set=(k,v)=>{if(!v)return;const n=picked.size;for(const id of picked){const b=S.books.get(id);if(b)store.putBook(clean({...b,[k]:v==='-'?'':v}))}toast(n===1?'1 book updated':n+' books updated');find()};
+    const set=(k,v)=>{if(!v)return;const n=picked.size;for(const id of picked){const b=S.books.get(id);if(b)store.putBook(clean({...b,sample:false,[k]:v==='-'?'':v}))}toast(n===1?'1 book updated':n+' books updated');find()};
     bulk.replaceChildren(h('b',{text:picked.size+' selected'}),h('div',{class:'ad-filt'},[['category','category'],['language','language'],['shelf','shelf']].map(([k,l])=>sel(opts(k,l),'',v=>set(k,v),{'aria-label':'Change '+l})),sel([['','Change reading status'],['-','Clear status'],...READ.slice(1)],'',v=>set('read',v),{'aria-label':'Change reading status'})),h('div',{class:'ad-acts'},btn('Delete',()=>del([...picked],()=>{picked.clear();find()}),'dan','trash')));
   }
   const all=l=>[['','All '+l],['-','Without one']];let timer;
@@ -230,7 +235,7 @@ function lend(){
   let id='';const res=h('ul',{class:'ad-list'}),q=h('input',{type:'search',placeholder:'Start typing the title',oninput:()=>find()});
   const who=uniq(books().map(b=>priv(b.id).loan?.to)),to=h('input',{type:'text',required:true,list:'dl-who'}),since=h('input',{type:'date',value:today(),required:true}),due=h('input',{type:'date'});
   const find=()=>{id='';const w=norm(q.value).split(' ').filter(Boolean);res.replaceChildren(...(w.length?books().filter(b=>!b.onLoan&&w.every(x=>norm([b.title,b.alt,...(b.authors||[])].join(' ')).includes(x))).slice(0,6):[]).map(b=>h('li',{},cover(b),h('button',{type:'button',class:'ad-t',onclick:()=>{id=b.id;q.value=b.title;res.replaceChildren()}},h('b',{text:b.title}),h('small',{text:meta(b)})))))};
-  const f=h('form',{class:'ad-form',onsubmit:e=>{e.preventDefault();const b=S.books.get(id);if(!b)return toast('Choose a book from the list first.');store.putBook({...b,onLoan:true});store.putPriv(id,{...priv(id),loan:clean({to:to.value.trim(),since:since.value,due:due.value})});d.close();redraw();toast('Marked as lent out')}},h('datalist',{id:'dl-who'},who.map(x=>h('option',{value:x}))),fld('Book',q),res,fld('Lent to',to),h('div',{class:'row'},fld('Date',since),fld('Due back',due,'Optional')),h('div',{class:'ad-acts'},h('button',{type:'submit',class:'btn pri',text:'Lend'})));
+  const f=h('form',{class:'ad-form',onsubmit:e=>{e.preventDefault();const b=S.books.get(id);if(!b)return toast('Choose a book from the list first.');{const{sample,...own}=b;store.putBook({...own,onLoan:true})}store.putPriv(id,{...priv(id),loan:clean({to:to.value.trim(),since:since.value,due:due.value})});d.close();redraw();toast('Marked as lent out')}},h('datalist',{id:'dl-who'},who.map(x=>h('option',{value:x}))),fld('Book',q),res,fld('Lent to',to),h('div',{class:'row'},fld('Date',since),fld('Due back',due,'Optional')),h('div',{class:'ad-acts'},h('button',{type:'submit',class:'btn pri',text:'Lend'})));
   const d=sheet('Lend a book',f);
 }
 
@@ -271,11 +276,11 @@ function keyCard(){
 function privCard(){
   const c=h('div',{class:'ad-card'},h('h2',{text:'Private details'}));
   if(!S.privUnlocked)c.append(gate(redraw));
-  else{const a=h('input',{type:'password',required:true,minlength:'12',autocomplete:'off'}),b=h('input',{type:'password',required:true,minlength:'12',autocomplete:'off'});c.append(h('p',{text:'Unlocked until you close this page.'}),h('details',{},h('summary',{text:'Change the passphrase'}),h('form',{class:'ad-form',onsubmit:e=>{e.preventDefault();busy($('button',e.target),async()=>{if(a.value!==b.value)return toast('The two passphrases are different.');await store.changePriv(a.value);a.value=b.value='';toast('Changed. Publish to finish.')})}},fld('New passphrase',a,'At least 12 characters.'),fld('Type it again',b),h('div',{class:'ad-acts'},h('button',{type:'submit',class:'btn',text:'Change'})))))}
+  else{const a=h('input',{type:'password',required:true,minlength:'12',autocomplete:'off'}),b=h('input',{type:'password',required:true,minlength:'12',autocomplete:'off'});c.append(h('p',{text:'Unlocked until you close this page.'}),h('details',{},h('summary',{text:'Change the passphrase'}),h('form',{class:'ad-form',onsubmit:e=>{e.preventDefault();busy($('button',e.target),async()=>{if(a.value!==b.value)return toast('The two passphrases are different.');await store.changePriv(a.value);a.value=b.value='';toast('Changed. Publish to finish.')})}},fld('New passphrase',a,'At least 12 characters. Copies already in the GitHub history still open with the old one.'),fld('Type it again',b),h('div',{class:'ad-acts'},h('button',{type:'submit',class:'btn',text:'Change'})))))}
   return c;
 }
 async function versions(){
-  const vs=await gh.history('data/books.json',25),d=sheet('Earlier versions',vs.length?h('ul',{class:'ad-list'},vs.map((v,i)=>h('li',{},h('div',{class:'ad-t'},h('b',{text:new Date(v.date).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}),h('small',{text:v.message||''})),i?btn('Bring back',async e=>{const b=e.currentTarget;if(!await ask('Bring back this version?','Your books return to how they were then. Nothing goes live until you publish.','Bring back'))return;busy(b,async()=>{await store.restore(v.sha);d.close();redraw();toast('Brought back. Check it, then publish.')})}):h('small',{class:'ad-tag',text:'Current'})))):h('p',{text:'Nothing published yet.'}));
+  const vs=await gh.history('data/books.json',25),d=sheet('Earlier versions',vs.length?h('ul',{class:'ad-list'},vs.map((v,i)=>h('li',{},h('div',{class:'ad-t'},h('b',{text:new Date(v.date).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}),h('small',{text:v.message||''})),i?btn('Bring back',async e=>{const b=e.currentTarget;if(!await ask('Bring back this version?','Your books return to how they were then, and book changes you have not published are replaced. Nothing goes live until you publish.','Bring back'))return;busy(b,async()=>{await store.restore(v.sha);d.close();redraw();toast('Brought back. Check it, then publish.')})}):h('small',{class:'ad-tag',text:'Current'})))):h('p',{text:'Nothing published yet.'}));
 }
 function saveAs(name,text,type){const u=URL.createObjectURL(new Blob([text],{type})),a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
 const COLS=['title','alt','subtitle','authors','translator','editor','language','category','tags','publisher','year','edition','pages','isbn','series','seriesNo','format','shelf','condition','read','rating','fav','copies','cover','color','description','added'];
@@ -286,8 +291,8 @@ function fromRow(H,r){
   const o={};H.forEach((k,i)=>{let v=(r[i]||'').trim().replace(/^'(?=[=+\-@])/,'');if(v&&!o[k])o[k]=v});const b={id:store.newId()};
   for(const k of COLS)if(o[k])b[k]=String(o[k]).slice(0,k==='description'?5000:400);
   const many=s=>String(s||'').split(/[;|]/).map(x=>x.trim()).filter(Boolean);b.authors=[...many(o.authors),...String(o.more||'').split(',').map(x=>x.trim()).filter(Boolean)];b.tags=many(o.tags);
-  for(const k of['year','pages','copies','rating'])b[k]=parseInt(digits(b[k]||''),10)||'';if(b.rating>5)b.rating=5;
-  b.isbn=isbn(o.isbn||'');b.fav=/^(true|yes|1)$/i.test(o.fav||'');b.read=({'to-read':'unread','currently-reading':'reading'})[o.read]||(READ.some(x=>x[0]===o.read)?o.read:'');
+  for(const k of['year','pages','copies','rating'])b[k]=parseInt(digits(b[k]||''),10)||'';b.rating=Math.max(0,Math.min(5,b.rating||0));
+  b.isbn=isbn(o.isbn||'');b.fav=/^(true|yes|1)$/i.test(o.fav||'');b.read=(o.read==='to-read'?'unread':o.read==='currently-reading'?'reading':'')||(READ.some(x=>x[0]===o.read)?o.read:'');
   const d=(o.added||'').replace(/\//g,'-');b.added=/^\d{4}-\d\d-\d\d$/.test(d)?d:today();b.cover=/^https:/.test(b.cover||'')?safeImg(b.cover):'';if(!/^#[0-9a-f]{6}$/i.test(b.color||''))delete b.color;b.language=b.language||guessLang(b.title);return clean(b);
 }
 function filePick(label,on){const i=h('input',{type:'file',accept:'.csv,.json,text/csv,application/json',class:'vh',onchange:()=>{const f=i.files[0];i.value='';if(f)busy(b,()=>on(f))}}),b=btn(label,()=>i.click());i.tabIndex=-1;i.setAttribute('aria-hidden','true');return h('span',{},i,b)}
