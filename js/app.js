@@ -67,10 +67,10 @@ const card=b=>h('button',{class:'bk',type:'button',onclick:()=>go(b)},cover(b),h
 const line=b=>h('button',{class:'ln',type:'button',onclick:()=>go(b)},cover(b),h('span',{},h('span',{class:'ti',lang:langCode(b),text:b.title}),h('span',{class:'au',text:[b.authors.join(', '),b.publisher].filter(Boolean).join(' · ')})),h('span',{class:'yr',text:b.year?n(b.year,false):''}));
 
 // Book details, addressable as #book=id
-let dlg=null,swap=false;
+let dlg=null;
 const go=b=>{location.hash='book='+encodeURIComponent(b.id)};
 function openHash(){const m=/^#book=(.+)$/.exec(location.hash);let id='';try{id=m?decodeURIComponent(m[1]):''}catch{}const b=books.find(x=>x.id===id);
-  if(dlg){swap=true;dlg.close()}if(b)show(b)}
+  const old=dlg;dlg=null;old?.close();if(b)show(b)}
 addEventListener('hashchange',openHash);
 function show(b){
   const i=list.indexOf(b),nav=(d,l,ic)=>{const x=list[i+d];return i>-1&&x?h('button',{class:'btn',type:'button',onclick:()=>history.replaceState(null,'','#book='+encodeURIComponent(x.id))||openHash()},d<0?icon(ic):'',t(l),d>0?icon(ic):''):''};
@@ -80,7 +80,8 @@ function show(b){
     b.description?h('p',{class:'desc',text:b.description}):'',
     h('dl',{class:'card'},R.filter(r=>r[1]).map(([k,v])=>h('div',{},h('dt',{text:t(k)}),h('dd',{text:v})))),
     h('div',{class:'acts'},nav(-1,'Previous','left'),nav(1,'Next','right'),h('button',{class:'btn',type:'button',onclick:async()=>{const url=location.href;try{if(navigator.share)await navigator.share({title:label(b),url});else{await navigator.clipboard.writeText(url);toast(t('Link copied'))}}catch{}}},icon('share'),t('Share'))))));
-  dlg=sheet(b.title,body,{label:t('Close'),onclose:()=>{dlg=null;if(swap){swap=false;return}if(location.hash.startsWith('#book='))history.replaceState(null,'',location.pathname+location.search)}});
+  // The close event arrives late, so a sheet that was already replaced must not touch the address.
+  const me=dlg=sheet(b.title,body,{label:t('Close'),onclose:()=>{if(dlg!==me)return;dlg=null;if(location.hash.startsWith('#book='))history.replaceState(null,'',location.pathname+location.search)}});
 }
 async function filters(){
   const{sel}=await import('./look.js');

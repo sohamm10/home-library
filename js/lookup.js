@@ -5,14 +5,15 @@ const list=x=>x==null?[]:Array.isArray(x)?x:[x];
 const lang=(codes,title)=>{const all=[...new Set(list(codes).map(c=>CODES[String(c).trim().toLowerCase()]).filter(Boolean))],g=guessLang(title||'');
   // A record can list several languages; trust the script of the title first.
   return g&&(!all.length||all.length>1||all[0]==='English')?g:all.length===1?all[0]:all.includes('English')&&/^[\x00-\u024f\s]*$/.test(title||'')?'English':all[0]||g||''};
-const CATS=[['Children',/juvenile|children|fairy tale|nursery/],['Science fiction',/science fiction/],['Mystery',/detective|mystery|crime fiction|thriller/],['Poetry',/poetry|poems/],['Short stories',/short stories/],['Medicine',/medicine|medical|homeopath|homoeopath|health|anatomy|pharmacolog/],['Biography',/biograph|autobiograph|memoir/],['Religion & philosophy',/religio|philosoph|hindu|islam|buddhis|christian|spiritual|vedanta/],['Science',/science|physics|chemistry|biology|mathematic|evolution|astronomy/],['History',/history/],['Reference',/dictionar|encyclop|reference|handbook/],['Novel',/fiction|novel/]];
+const CATS=[['Children',/juvenile|children|fairy tale|nursery/],['Science fiction',/science fiction/],['Mystery',/detective|mystery|crime fiction|thriller/],['Poetry',/poetry|poems/],['Short stories',/short stories/],['Novel',/(?<!non-?)\bfiction|novel/],['Medicine',/medicine|medical|homeopath|homoeopath|health|anatomy|pharmacolog/],['Biography',/biograph|autobiograph|memoir/],['Religion & philosophy',/religio|philosoph|hindu|islam|buddhis|christian|spiritual|vedanta/],['Science',/science|physics|chemistry|biology|mathematic|evolution|astronomy/],['History',/history/],['Reference',/dictionar|encyclop|reference|handbook/]];
 const cat=s=>{const t=list(s).join(' | ').toLowerCase();return t?(CATS.find(c=>c[1].test(t))||[''])[0]:''};
 const plain=s=>{if(!s)return'';const d=new DOMParser().parseFromString(String(s).replace(/<(br|\/p)[^>]*>/gi,'\n'),'text/html');return(d.body.textContent||'').replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim().slice(0,1500)};
 const yr=s=>{const m=String(s||'').match(/\b(1[4-9]\d\d|20\d\d)\b/);return m?+m[1]:null};
 const https=u=>{u=String(u||'').replace(/^http:/,'https:');return/^https:\/\/[^\s"'<>]+$/.test(u)?u:''};
 const txt=s=>String(s??'').replace(/\s+/g,' ').trim();
 const pickISBN=a=>{const v=list(a).map(toISBN).filter(Boolean);return v[0]||''};
-const make=o=>({title:txt(o.title),alt:'',subtitle:txt(o.subtitle),authors:[...new Set(list(o.authors).map(txt).filter(Boolean))].slice(0,6),publisher:txt(o.publisher),year:o.year||null,pages:+o.pages>0?+o.pages:null,isbn:o.isbn||'',language:o.language||'',category:o.category||'',description:plain(o.description),cover:https(o.cover),source:o.source});
+const ED=/\s*[(\[]\s*(\w+) edition\s*[)\]]/i,tidy=t=>txt(t).replace(ED,'').replace(/[(\[]\s*[)\]]/g,'').trim();
+const make=o=>({title:tidy(o.title),alt:'',subtitle:txt(o.subtitle),authors:[...new Set(list(o.authors).map(txt).filter(Boolean))].slice(0,6),publisher:txt(o.publisher),year:o.year||null,pages:+o.pages>0?+o.pages:null,isbn:o.isbn||'',language:o.language||CODES[(ED.exec(txt(o.title))||[])[1]?.toLowerCase()]||'',category:o.category||'',description:plain(o.description),cover:https(o.cover),source:o.source});
 class Quota extends Error{}
 async function get(url,signal){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),9000),stop=()=>c.abort();

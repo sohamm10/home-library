@@ -92,7 +92,7 @@ main{flex:1;width:100%;max-width:72rem;margin:0 auto;padding:1rem .9rem 3rem;out
 .spine.fav u{background:var(--ct)}
 @media(hover:hover){.spine:hover{transform:translateY(-9px)}}
 .spine:focus-visible{transform:translateY(-9px);outline-offset:1px;z-index:2}
-.covers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(8.6rem,29vw),1fr));gap:1.4rem .9rem}
+.covers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(8.6rem,29vw),1fr));gap:1.4rem .9rem;align-items:start}
 .bk{text-align:left;display:block;width:100%;min-width:0}
 .cover{display:block;position:relative;aspect-ratio:2/3;border-radius:2px 5px 5px 2px;overflow:hidden;box-shadow:0 1px 1px #0004,0 6px 12px -5px #0008;background:var(--ln)}
 .cover::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0004,#fff3 3%,#0002 6%,#fff0 9%);pointer-events:none}
