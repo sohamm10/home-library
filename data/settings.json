@@ -1,0 +1,34 @@
+{
+ "name": "Home Library",
+ "nameBn": "গৃহ গ্রন্থাগার",
+ "tagline": "A catalogue of the books in our house",
+ "taglineBn": "আমাদের বাড়ির বইয়ের তালিকা",
+ "footer": "",
+ "groupBy": "language",
+ "categories": [
+  "Novel",
+  "Short stories",
+  "Poetry",
+  "Children",
+  "Mystery",
+  "Science fiction",
+  "History",
+  "Biography",
+  "Religion & philosophy",
+  "Science",
+  "Medicine",
+  "Reference"
+ ],
+ "shelves": [],
+ "look": {
+  "theme": "reading-room",
+  "bg": "parchment",
+  "view": "shelf",
+  "fs": 1,
+  "txm": 1,
+  "vig": true,
+  "custom": null,
+  "lang": "en",
+  "locked": false
+ }
+}
