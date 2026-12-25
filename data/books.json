@@ -14,5 +14,9 @@
 {"id":"sample13","title":"On the Origin of Species","authors":["Charles Darwin"],"language":"English","category":"Science","year":1859,"sample":true,"added":"2026-12-25"},
 {"id":"sample14","title":"Twenty Thousand Leagues Under the Seas","alt":"Vingt mille lieues sous les mers","authors":["Jules Verne"],"language":"English","category":"Science fiction","year":1870,"sample":true,"added":"2026-12-25"},
 {"id":"sample15","title":"गोदान","alt":"Godaan","authors":["मुंशी प्रेमचंद"],"language":"Hindi","category":"Novel","year":1936,"sample":true,"added":"2026-12-25"},
-{"id":"sample16","title":"Organon der rationellen Heilkunde","alt":"Organon of Medicine","authors":["Samuel Hahnemann"],"language":"German","category":"Medicine","year":1810,"sample":true,"added":"2026-12-25"}
+{"id":"sample16","title":"Organon der rationellen Heilkunde","alt":"Organon of Medicine","authors":["Samuel Hahnemann"],"language":"German","category":"Medicine","year":1810,"sample":true,"added":"2026-12-25"},
+{"id":"my2hsepmngz","added":"2026-12-25","title":"Shanku Samagra","authors":["Satyajit Ray"],"publisher":"Ananda Publishers","year":2002,"isbn":"9788177562323","language":"Bengali","cover":"https://covers.openlibrary.org/b/id/6288923-L.jpg"},
+{"id":"my2hu3vhr21","added":"2026-12-25","title":"Arjun Samagra Vol. IV","authors":["Samaresh Majumder"],"publisher":"Ananda Publishers","year":2013,"pages":470,"isbn":"9788177565867","cover":"https://covers.openlibrary.org/b/id/9410949-L.jpg"},
+{"id":"my2hu63attq","added":"2026-12-25","title":"Arjun Samagra Vol. V (Bengali Edition)","isbn":"9789350400999"},
+{"id":"my2hu7w38jh","added":"2026-12-25","title":"Arjun Samagra-2 Ed. 1st","authors":["Majumdar, Samaresh"],"year":1957,"language":"Bengali","cover":"https://archive.org/services/img/in.ernet.dli.2015.265251"}
 ]}
